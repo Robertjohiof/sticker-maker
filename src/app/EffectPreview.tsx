@@ -53,11 +53,9 @@ export default function EffectPreview({ src, effectId }: Props) {
         onPointerLeave={() => setPointer(null)}
       >
         <div className={`fx-card ${pointer ? "" : "fx-idle"}`} style={cardStyle}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- data/blob URLs, next/image adds nothing here */}
           <img src={src} alt="Sticker preview" className="fx-base" />
           {effect.id === "glow" && (
             // A second copy of the sticker, turned into a green glow map by the SVG filter below.
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={src} alt="" aria-hidden="true" className="fx-glow-layer" />
           )}
           {hasOverlay && <div className="fx-overlay" style={maskStyle} aria-hidden="true" />}
