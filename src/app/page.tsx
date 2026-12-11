@@ -1,11 +1,32 @@
 "use client";
 
-import { useState } from "react";
-import { Sparkles, Wand2, Download, AlertCircle, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Sparkles, Wand2, Download, AlertCircle, Loader2, Upload } from "lucide-react";
+import EffectPreview from "./EffectPreview";
+import { EFFECTS, getEffect, type EffectId } from "./effects";
 
 type Opt = { id: string; label: string; prompt: string };
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Check the file's first bytes (its "magic number"), not just its name or MIME type,
+// which the browser guesses from the extension. Only PNG, JPEG and WebP get through.
+async function isAllowedImage(file: File): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const ascii = (from: number, to: number) => String.fromCharCode(...head.slice(from, to));
+  const isPng = head[0] === 0x89 && ascii(1, 4) === "PNG";
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  const isWebp = ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+  return isPng || isJpeg || isWebp;
+}
+
 const STYLE_OPTIONS: Opt[] = [
+  {
+    id: "sticky-tech",
+    label: "Sticky tech",
+    prompt:
+      "bold clean black outlines, flat cel shading, neon magenta and electric cyan on near-black, computer hardware details, circuit board traces, keyboard keycaps, RGB lighting accents",
+  },
   {
     id: "cute",
     label: "Cute chibi",
@@ -62,9 +83,45 @@ export default function Page() {
   const [seed, setSeed] = useState<number | "">("");
   const [styleIds, setStyleIds] = useState<string[]>([]);
   const [negIds, setNegIds] = useState<string[]>(["text", "edges", "anatomy"]);
+  const [effectId, setEffectId] = useState<EffectId>("none");
+  // "upload" = the user's own image, previewed in the browser only (never sent to the server).
+  const [source, setSource] = useState<"generated" | "upload">("generated");
+  const objectUrlRef = useRef<string | null>(null);
+
+  const effect = getEffect(effectId);
 
   const toggle = (ids: string[], id: string, setter: (v: string[]) => void) =>
     setter(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+
+  // Uploaded images get a blob: URL; free the previous one so it doesn't stay in memory.
+  function releaseObjectUrl() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }
+
+  async function onUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow picking the same file again
+    if (!file) return;
+    setError(null);
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError("That image is too large (max 10 MB).");
+      return;
+    }
+    if (!(await isAllowedImage(file))) {
+      setError("Only PNG, JPEG or WebP images. PNG/WebP with a transparent background works best.");
+      return;
+    }
+
+    releaseObjectUrl();
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
+    setImgUrl(url);
+    setSource("upload");
+  }
 
   async function enhancePrompt() {
     try {
@@ -73,7 +130,10 @@ export default function Page() {
       const res = await fetch("/api/prompt-helper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, styles: styleIds }),
+        body: JSON.stringify({
+          prompt,
+          styles: effect.promptHint ? [...styleIds, effect.promptHint] : styleIds,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Enhance failed");
@@ -89,10 +149,12 @@ export default function Page() {
     setLoading(true);
     setError(null);
     setImgUrl(null);
+    releaseObjectUrl();
 
     try {
       const styleText = STYLE_OPTIONS.filter((o) => styleIds.includes(o.id))
         .map((o) => o.prompt)
+        .concat(effect.promptHint ? [effect.promptHint] : [])
         .join(", ");
 
       const finalPrompt =
@@ -119,6 +181,7 @@ export default function Page() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Server error");
       setImgUrl(data.url);
+      setSource("generated");
     } catch (e: any) {
       setError(e?.message ?? "Something went wrong");
     } finally {
@@ -268,6 +331,32 @@ export default function Page() {
             </div>
           </div>
 
+          <div>
+            <label className="block mb-1 text-sm font-medium text-slate-300">
+              Effect
+            </label>
+            <p className="mb-3 text-xs text-slate-500">
+              Tunes the prompt for the print material and shows a live preview of the effect.
+            </p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Sticker effect">
+              {EFFECTS.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  aria-pressed={effectId === o.id}
+                  onClick={() => setEffectId(o.id)}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                    effectId === o.id
+                      ? "bg-gradient-to-r from-cyan-500 to-fuchsia-600 text-white shadow-lg shadow-cyan-500/40"
+                      : "bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <button
             type="submit"
             disabled={loading}
@@ -285,6 +374,17 @@ export default function Page() {
               </>
             )}
           </button>
+
+          <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-600 py-3 text-sm text-slate-300 transition-all hover:border-cyan-400 hover:text-white focus-within:ring-2 focus-within:ring-cyan-400">
+            <Upload className="w-4 h-4" />
+            Or try the effects on your own image (PNG, JPEG or WebP)
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={onUpload}
+              className="sr-only"
+            />
+          </label>
         </form>
 
         {error && (
@@ -299,26 +399,13 @@ export default function Page() {
             <div className="relative group">
               <div className="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-3xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity" />
               <div className="relative bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl p-6 border border-slate-700">
-                <div className="relative overflow-hidden rounded-2xl">
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      backgroundImage: `linear-gradient(45deg, #374151 25%, transparent 25%), linear-gradient(-45deg, #374151 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #374151 75%), linear-gradient(-45deg, transparent 75%, #374151 75%)`,
-                      backgroundSize: "20px 20px",
-                      backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",
-                    }}
-                  />
-                  <img
-                    src={imgUrl}
-                    alt="AI generated sticker"
-                    className="relative z-10 block w-full max-w-2xl mx-auto drop-shadow-2xl"
-                  />
-                </div>
+                {/* key resets the preview's light toggle when the effect changes */}
+                <EffectPreview key={effectId} src={imgUrl} effectId={effectId} />
               </div>
             </div>
 
-            {/* Download button — fixed like the other file */}
-            <div className="flex justify-center not-prose">
+            {/* Download button — only for generated images (an upload is already on the user's machine) */}
+            <div className={`flex justify-center not-prose ${source === "upload" ? "hidden" : ""}`}>
               <a
                 href={imgUrl!}
                 download="sticker.webp"
