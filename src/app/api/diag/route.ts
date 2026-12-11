@@ -1,6 +1,18 @@
 import { NextResponse } from "next/server";
+export const runtime = "nodejs";
+
+// Diagnostics for setting up env vars. Off in production, because it tells strangers
+// which keys exist and lets them make requests with the Replicate token.
+// To debug a deployment, set DIAG_ENABLED=on in Vercel, redeploy, check, then remove it again.
+const diagEnabled = () =>
+  process.env.NODE_ENV !== "production" ||
+  (process.env.DIAG_ENABLED ?? "").toLowerCase() === "on";
 
 export async function GET() {
+  if (!diagEnabled()) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   const rep = (
     process.env.REPLICATE_API_TOKEN ??
     process.env.REPLICATE_API_KEY ??
@@ -8,11 +20,10 @@ export async function GET() {
   ).trim();
   const openai = (process.env.OPENAI_API_KEY ?? "").trim();
 
+  // Only whether each key is set, never anything derived from the key itself.
   const result: any = {
     hasReplicate: Boolean(rep),
-    replicateLen: rep.length,
     hasOpenAI: Boolean(openai),
-    openaiLen: openai.length,
   };
 
   try {
