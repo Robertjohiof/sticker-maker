@@ -1,40 +1,22 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+// eslint-config-next 16 ships native flat configs, so the FlatCompat bridge is no longer needed.
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+export default defineConfig([
+  ...nextVitals,
+  ...nextTs,
 
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
+  globalIgnores(["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts"]),
 
-export default [
-  // Next.js recommended + TypeScript rules
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
-
-  // Ignore build artifacts etc.
-  {
-    ignores: [
-      "node_modules/**",
-      ".next/**",
-      "out/**",
-      "build/**",
-      "next-env.d.ts",
-    ],
-  },
-
-  // Our overrides (applied to TS/TSX files)
   {
     files: ["**/*.{ts,tsx}"],
     rules: {
-      // These two were causing the Vercel build to fail:
+      // Kept from the original setup: the Replicate output handling uses `any` on purpose.
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/ban-ts-comment": "off",
-
-      // Optional: if you intentionally use <img>, silence the warning
-      // from next/core-web-vitals:
-      "next/no-img-element": "off",
+      // Stickers are data URLs, so plain <img> is intentional.
+      "@next/next/no-img-element": "off",
     },
   },
-];
+]);

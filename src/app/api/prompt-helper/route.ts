@@ -1,13 +1,15 @@
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
 import { checkGuestLimit } from "@/lib/guestLimit";
+import { enhanceEnabled } from "@/lib/features";
 export const runtime = "nodejs";
 
-const client = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY!,
-});
-
 export async function POST(req: Request) {
+  // Hiding the button isn't enough: refuse direct calls too, so it never costs money while off.
+  if (!enhanceEnabled()) {
+    return NextResponse.json({ error: "Prompt enhancing is turned off." }, { status: 404 });
+  }
+
   const limit = await checkGuestLimit(req, "enhance");
   if (!limit.allowed) {
     return NextResponse.json({ error: limit.message }, { status: 429 });
@@ -29,6 +31,7 @@ export async function POST(req: Request) {
       "Avoid: brand names, watermarks, text overlays, gore, NSFW.";
 
     const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
     const resp = await client.chat.completions.create({
       model,

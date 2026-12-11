@@ -39,7 +39,13 @@ Prosjektet er laget av Robert Johannessen, med støtte fra flere AI-verktøy.
 
 Text-to-sticker via Replicate model fofr/sticker-maker:<version>
 
-“Enhance” button (server action) that rewrites your prompt with OpenAI (gpt-4o-mini)
+Print effect preview: holographic, glitter, reflective, glow in the dark and chrome, simulated in CSS on the sticker (tilt it with the mouse). Each effect also adds a prompt hint that suits that material.
+
+Example stickers and image upload: try every effect for free, on a pre-made sticker or on your own PNG/JPEG/WebP (checked by its file bytes, previewed in the browser only)
+
+Optional “Enhance” button that rewrites your prompt with OpenAI (gpt-4o-mini), off by default
+
+Guest limits for the public demo: 3 stickers per visitor and 10 in total per day
 
 Negative prompt presets & style toggles
 
@@ -84,8 +90,18 @@ pnpm dev
 
 🔧 Environment Variables (summary)
 REPLICATE_API_TOKEN=your_replicate_token
-OPENAI_API_KEY=your_openai_key
+OPENAI_API_KEY=your_openai_key        # only needed with ENHANCE=on
 OPENAI_MODEL=gpt-4o-mini
+ENHANCE=off                           # on = show the OpenAI prompt enhancer
+GUEST_DAILY_LIMIT=3                   # stickers per visitor per day
+GLOBAL_DAILY_LIMIT=10                 # stickers for all visitors per day
+STICKER_LIMITS=on                     # off = no limits (not for a public demo)
+
+💸 Low-cost demo mode
+The app works without spending money on OpenAI: Enhance is off unless ENHANCE=on.
+Generating costs a fraction of a cent per sticker on Replicate, capped by the daily limits.
+If the limit is reached or the API fails, visitors are pointed to the example stickers,
+so the effects can always be tried. With no API keys at all, examples and upload still work.
 
 
 On Vercel: go to Project → Settings → Environment Variables and add the same three variables for each environment you use (Production/Preview/Development). Then redeploy.
@@ -115,12 +131,19 @@ This avoids “ReadableStream”/Edge runtime issues when decoding model output.
 🧱 Project Structure
 src/
   app/
-    page.tsx                    # UI (form, styles, preview, download)
+    page.tsx                    # Server Component: reads feature switches
+    StickerMaker.tsx            # UI (form, styles, effects, examples, download)
+    EffectPreview.tsx           # Live print-effect preview (CSS + SVG filter)
+    effects.ts / examples.ts    # Effect definitions and example stickers
     api/
       generate/route.ts         # Replicate sticker generation (Node runtime)
       prompt-helper/route.ts    # OpenAI prompt enhancer (Node runtime)
-      diag/route.ts             # Diagnostics (Node runtime)
+      diag/route.ts             # Diagnostics (off in production unless DIAG_ENABLED=on)
+  lib/
+    guestLimit.ts               # Daily guest limits (Upstash Redis or in-memory)
+    features.ts                 # ENHANCE switch
 public/
+  examples/                     # Pre-made example stickers
 README.md
 .env.example
 

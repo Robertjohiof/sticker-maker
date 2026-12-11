@@ -1,15 +1,12 @@
 import type { NextConfig } from "next";
 
+// Next.js 16 no longer runs ESLint during `next build` (the `eslint` option is gone),
+// and the build now fails on TypeScript errors instead of ignoring them.
+// Run `pnpm lint` and `pnpm exec tsc --noEmit` locally before pushing.
 const nextConfig: NextConfig = {
-  // Don't fail the production build on lint/TS errors
-  eslint: { ignoreDuringBuilds: true },
-  typescript: { ignoreBuildErrors: true },
-
-  // Optional: silence <img> optimization warnings,
-  // and/or allow external domains if you use remote images
+  // Stickers are data URLs shown with plain <img>, so the image optimizer isn't used.
   images: {
     unoptimized: true,
-    // domains: ["replicate.delivery", "replicate.com"],
   },
 };
 
