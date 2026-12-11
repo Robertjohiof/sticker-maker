@@ -5,7 +5,7 @@
 //
 // Optional env vars:
 //   GUEST_DAILY_LIMIT   stickers per visitor per day      (default 3)
-//   GLOBAL_DAILY_LIMIT  stickers for all visitors per day (default 25)
+//   GLOBAL_DAILY_LIMIT  stickers for all visitors per day (default 10)
 //   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_URL / KV_REST_API_TOKEN)
 //     Shared counter across all server instances. Without it, counts are kept
 //     in memory per instance, which is best-effort only.
@@ -29,7 +29,7 @@ const numberFromEnv = (name: string, fallback: number) => {
 // Prompt enhancing is much cheaper than generating, so it gets more tries
 function limitsFor(kind: Kind) {
   const perVisitor = numberFromEnv("GUEST_DAILY_LIMIT", 3);
-  const global = numberFromEnv("GLOBAL_DAILY_LIMIT", 25);
+  const global = numberFromEnv("GLOBAL_DAILY_LIMIT", 10);
   return kind === "generate"
     ? { perVisitor, global }
     : { perVisitor: perVisitor * 3, global: global * 3 };
